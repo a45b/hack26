@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import axios from 'axios';
 import dotenv from 'dotenv';
+import { loadDataAndGetSchema, executeSql } from './duckdbHelper.js';
 
 dotenv.config();
 
@@ -129,10 +130,58 @@ export async function runAgent(userPrompt, parsedSwagger, apiKeyOverride = null)
       // Execute API Call
       const execResult = await executeApiCall(name, args, apiMetadata);
       
+      let finalDataToReturn = execResult.data;
+
+      // Phase 3: DuckDB Intercept
+      if (execResult.success && execResult.data) {
+        let arrayToProcess = null;
+        if (Array.isArray(execResult.data)) {
+          arrayToProcess = execResult.data;
+        } else {
+          for (const key of Object.keys(execResult.data)) {
+            if (Array.isArray(execResult.data[key]) && execResult.data[key].length > 0) {
+              arrayToProcess = execResult.data[key];
+              break;
+            }
+          }
+        }
+
+        if (arrayToProcess) {
+          try {
+            console.log(`[DuckDB] Intercepted array of length ${arrayToProcess.length}. Loading into DuckDB...`);
+            const schema = await loadDataAndGetSchema(arrayToProcess, 'api_data');
+            
+            const sqlPrompt = `
+You are a SQL generator. The user asked: "${userPrompt}"
+I have loaded the API data into a DuckDB table named \`api_data\`.
+The schema of \`api_data\` is:
+${schema}
+
+Based on the user's request, generate a valid SQL query to run against this DuckDB table to answer their question. 
+Only output the raw SQL query, nothing else. Do not use markdown formatting like \`\`\`sql ... \`\`\`.
+`;
+            
+            const sqlModel = genAI.getGenerativeModel({ model: modelName });
+            const sqlResult = await sqlModel.generateContent(sqlPrompt);
+            const sqlQuery = sqlResult.response.text().replace(/\`\`\`sql|\`\`\`/g, '').trim();
+            
+            console.log("[DuckDB] Generated SQL:", sqlQuery);
+            const duckDbResult = await executeSql(sqlQuery);
+            console.log(`[DuckDB] Execution returned ${duckDbResult.length} rows.`);
+            
+            finalDataToReturn = { sql_executed: sqlQuery, result: duckDbResult };
+            
+          } catch (err) {
+            console.error("[DuckDB] Intercept Error:", err);
+          }
+        }
+      }
+
       toolExecutions.push({
         name,
         args,
-        ...execResult
+        ...execResult,
+        data: finalDataToReturn // update tool execution with modified data
       });
 
       // Step 3: Send function call response back to Gemini
@@ -140,7 +189,7 @@ export async function runAgent(userPrompt, parsedSwagger, apiKeyOverride = null)
         {
           functionResponse: {
             name: name,
-            response: { content: execResult.success ? execResult.data : { error: execResult.error } }
+            response: { content: execResult.success ? finalDataToReturn : { error: execResult.error } }
           }
         }
       ];
