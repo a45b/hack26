@@ -475,3 +475,143 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--outline);
 }
+
+/* Adaptive Renderer Components (Phase 2) */
+
+/* Data Table Rendering */
+.data-table-container {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-sm);
+  margin: var(--space-sm) 0;
+  background-color: var(--surface-container-lowest);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.data-table th {
+  background-color: var(--surface-container-high);
+  color: var(--primary);
+  font-family: 'Inter', sans-serif;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--outline-variant);
+  letter-spacing: -0.01em;
+}
+
+.data-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--outline-variant);
+  color: var(--on-surface);
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table tr:hover td {
+  background-color: rgba(49, 57, 77, 0.3);
+  color: var(--primary);
+}
+
+/* Data Card Rendering */
+.data-card {
+  background-color: var(--surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-lg);
+  padding: var(--space-md);
+  margin: var(--space-sm) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  max-width: 600px;
+}
+
+.data-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.data-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--outline-variant);
+  padding-bottom: var(--space-sm);
+}
+
+.data-card-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.data-card-subtitle {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+  font-family: 'JetBrains Mono', monospace;
+  margin-top: 2px;
+}
+
+.data-card-badge {
+  background-color: rgba(78, 222, 163, 0.1);
+  color: var(--secondary);
+  border: 1px solid rgba(78, 222, 163, 0.2);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.data-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-md) var(--space-lg);
+}
+
+.data-card-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.data-card-field.full-width {
+  grid-column: span 2;
+}
+
+.data-card-label {
+  font-size: 11px;
+  font-family: 'Inter', sans-serif;
+  color: var(--on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 500;
+}
+
+.data-card-value {
+  font-size: 14px;
+  color: var(--on-surface);
+}
+
+.data-card-value.mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.data-card-value.price {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--secondary);
+  font-weight: 600;
+  font-size: 16px;
+}
+

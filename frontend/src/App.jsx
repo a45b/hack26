@@ -1,6 +1,121 @@
 import { useState, useEffect, useRef } from 'react';
 import './App.css';
 
+// Dynamic Data Table Component for lists (Phase 2)
+function DataTable({ data }) {
+  if (!Array.isArray(data) || data.length === 0) {
+    return <div style={{ fontSize: '12px', color: 'var(--outline)', padding: '12px' }}>No records found.</div>;
+  }
+
+  // Extract keys dynamically, filtering out objects/arrays and ID
+  const sample = data[0];
+  const keys = Object.keys(sample).filter(key => typeof sample[key] !== 'object' && key !== 'id');
+
+  const formatHeader = (key) => {
+    return key
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/^./, str => str.toUpperCase());
+  };
+
+  return (
+    <div className="data-table-container">
+      <table className="data-table">
+        <thead>
+          <tr>
+            {keys.map((key) => (
+              <th key={key}>{formatHeader(key)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((row, idx) => (
+            <tr key={idx}>
+              {keys.map((key) => {
+                const val = row[key];
+                return (
+                  <td key={key}>
+                    {typeof val === 'number' && key.toLowerCase().includes('price') 
+                      ? `$${val.toFixed(2)}` 
+                      : String(val)}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Dynamic Data Card Component for single items (Phase 2)
+function DataCard({ data }) {
+  if (!data || typeof data !== 'object') return null;
+
+  const isProduct = 'title' in data;
+  
+  if (isProduct) {
+    const { title, price, description, category, brand, stock, rating } = data;
+    return (
+      <div className="data-card">
+        <div className="data-card-header">
+          <div>
+            <div className="data-card-title">{title}</div>
+            {brand && <div className="data-card-subtitle">Brand: {brand}</div>}
+          </div>
+          {category && <span className="data-card-badge">{category}</span>}
+        </div>
+        <div className="data-card-grid">
+          {price !== undefined && (
+            <div className="data-card-field">
+              <span className="data-card-label">Price</span>
+              <span className="data-card-value price">${Number(price).toFixed(2)}</span>
+            </div>
+          )}
+          {rating !== undefined && (
+            <div className="data-card-field">
+              <span className="data-card-label">Rating</span>
+              <span className="data-card-value mono">{rating} / 5</span>
+            </div>
+          )}
+          {stock !== undefined && (
+            <div className="data-card-field">
+              <span className="data-card-label">In Stock</span>
+              <span className="data-card-value mono">{stock} units</span>
+            </div>
+          )}
+          {description && (
+            <div className="data-card-field full-width">
+              <span className="data-card-label">Description</span>
+              <span className="data-card-value">{description}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Fallback generic card
+  const fields = Object.entries(data).filter(([k, v]) => typeof v !== 'object' && k !== 'id');
+  return (
+    <div className="data-card">
+      <div className="data-card-header">
+        <div className="data-card-title">Item Details</div>
+      </div>
+      <div className="data-card-grid">
+        {fields.map(([key, val]) => (
+          <div key={key} className="data-card-field">
+            <span className="data-card-label">
+              {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+            </span>
+            <span className="data-card-value mono">{String(val)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('gemini_api_key') || '');
   const [messages, setMessages] = useState([]);
@@ -92,11 +207,13 @@ function App() {
         });
       }
 
-      // 3. Add AI conversational response message
+      // 3. Add AI conversational response message (Phase 2)
       const aiMsg = {
         id: `ai-${Date.now()}`,
         sender: 'ai',
         text: result.message,
+        ui_type: result.ui_type || 'text',
+        ui_data: result.ui_data || null,
         timestamp: new Date().toLocaleTimeString()
       };
       setMessages(prev => [...prev, aiMsg]);
@@ -283,7 +400,17 @@ function App() {
                     </span>
                     <span className="timestamp">{msg.timestamp}</span>
                   </div>
-                  <div className="card-content">{msg.text}</div>
+                  <div className="card-content">
+                    {msg.text}
+                    
+                    {/* Render Adaptive Components (Phase 2) */}
+                    {!isUser && msg.ui_type === 'table' && msg.ui_data && (
+                      <DataTable data={msg.ui_data} />
+                    )}
+                    {!isUser && msg.ui_type === 'card' && msg.ui_data && (
+                      <DataCard data={msg.ui_data} />
+                    )}
+                  </div>
                 </div>
               );
             })

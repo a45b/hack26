@@ -89,13 +89,26 @@ export async function runAgent(userPrompt, parsedSwagger, apiKeyOverride = null)
   const model = genAI.getGenerativeModel({
     model: modelName,
     tools: tools, // Array containing the tool declarations
+    generationConfig: {
+      responseMimeType: 'application/json'
+    },
     systemInstruction: 
       "You are an API Gateway Assistant. Your job is to help non-technical users interact with a system using its underlying API.\n" +
       "Guidelines:\n" +
       "1. Review the provided tool definitions.\n" +
       "2. If the user's intent matches an available tool, call that tool with the appropriate parameters.\n" +
       "3. If required parameters are missing, ask the user for those specific fields in a polite manner.\n" +
-      "4. Once you receive the tool execution results, provide a helpful summary of the response."
+      "4. Once you receive the tool execution results (or if no tool call is needed), generate your final response.\n\n" +
+      "CRITICAL: You MUST format your final text response as a valid JSON object matching this schema:\n" +
+      "{\n" +
+      "  \"message\": \"A polite, conversational explanation of the API results or your answer\",\n" +
+      "  \"ui_type\": \"table\" | \"card\" | \"text\",\n" +
+      "  \"ui_data\": <array of objects if ui_type is 'table', or a single object if 'card', or null if 'text'>\n" +
+      "}\n\n" +
+      "Rules for ui_type selection:\n" +
+      "- Use \"table\" if the API response contains a list/array of items (e.g., list of products, search results). Make sure to extract the array of products from the API payload (e.g. dummyjson returns { products: [...] } so extract the array itself and put it in ui_data).\n" +
+      "- Use \"card\" if the API response is a single object (e.g. details of a single product, or the newly added product).\n" +
+      "- Use \"text\" if you are just answering a question, greeting the user, or asking for missing parameters."
   });
 
   // Start chat session
@@ -132,18 +145,45 @@ export async function runAgent(userPrompt, parsedSwagger, apiKeyOverride = null)
         }
       ];
 
-      // Send the output back to get a final conversational answer
+      // Send the output back to get a final conversational answer in JSON format
       const finalResult = await chat.sendMessage(functionResponseParts);
-      return {
-        message: finalResult.response.text(),
-        toolCalls: toolExecutions
-      };
+      const rawText = finalResult.response.text();
+      
+      try {
+        const parsed = JSON.parse(rawText);
+        return {
+          message: parsed.message || 'Results processed.',
+          ui_type: parsed.ui_type || 'text',
+          ui_data: parsed.ui_data || null,
+          toolCalls: toolExecutions
+        };
+      } catch (e) {
+        return {
+          message: rawText,
+          ui_type: 'text',
+          ui_data: null,
+          toolCalls: toolExecutions
+        };
+      }
     }
   }
 
   // If no tool was called, return conversational text directly
-  return {
-    message: response.text(),
-    toolCalls: []
-  };
+  const rawText = response.text();
+  try {
+    const parsed = JSON.parse(rawText);
+    return {
+      message: parsed.message || 'Results processed.',
+      ui_type: parsed.ui_type || 'text',
+      ui_data: parsed.ui_data || null,
+      toolCalls: []
+    };
+  } catch (e) {
+    return {
+      message: rawText,
+      ui_type: 'text',
+      ui_data: null,
+      toolCalls: []
+    };
+  }
 }
