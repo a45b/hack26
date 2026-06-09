@@ -15,12 +15,7 @@ async function main() {
   const spec = parseSwagger(swaggerPath);
   console.log('Parser successfully extracted', spec.tools[0].functionDeclarations.length, 'tools');
   
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    console.log('\n[INFO] GEMINI_API_KEY not found in environment. Skipping agent integration test.');
-    console.log('To run full integration tests, create a backend/.env file with GEMINI_API_KEY=your_key');
-    process.exit(0);
-  }
+
 
   console.log('\n--- TESTING AGENT LOOP ---');
   console.log('Prompt: "Show me 3 products"');

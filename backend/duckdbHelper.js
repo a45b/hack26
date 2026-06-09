@@ -3,6 +3,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 
+BigInt.prototype.toJSON = function() { return this.toString(); };
+
 const db = new duckdb.Database(':memory:');
 let globalCon = null;
 
