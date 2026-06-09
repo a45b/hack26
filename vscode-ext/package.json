@@ -1,0 +1,35 @@
+{
+  "name": "crm-ai-gateway",
+  "displayName": "CRM AI Gateway (Copilot Integrated)",
+  "description": "Thin client for the CRM AI Gateway integrated with GitHub Copilot",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Chat"],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "chatParticipants": [
+      {
+        "id": "crmAiGateway.chatParticipant",
+        "name": "crm",
+        "description": "Talk to the CRM AI Gateway backend",
+        "isDefault": false
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "@types/node": "20.x",
+    "typescript": "^5.4.5"
+  },
+  "dependencies": {
+    "axios": "^1.7.2"
+  }
+}

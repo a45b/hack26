@@ -5,9 +5,14 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export function parseSwagger(swaggerPath) {
-  const swaggerRaw = fs.readFileSync(swaggerPath, 'utf8');
-  const spec = JSON.parse(swaggerRaw);
+export function parseSwagger(swaggerInput) {
+  let spec;
+  if (typeof swaggerInput === 'string') {
+    const swaggerRaw = fs.readFileSync(swaggerInput, 'utf8');
+    spec = JSON.parse(swaggerRaw);
+  } else {
+    spec = swaggerInput;
+  }
   
   const functionDeclarations = [];
   const apiMetadata = {}; // Maps functionName -> request formatting details

@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { parseSwagger } from './parser.js';
 import { runAgent } from './agent.js';
+import { compileTypeSpecToOpenAPI } from './typespecHelper.js';
 
 dotenv.config();
 
@@ -58,6 +59,29 @@ app.post('/api/chat', async (req, res) => {
     res.status(500).json({ 
       error: error.message || 'An error occurred during agent processing.' 
     });
+  }
+});
+
+// Endpoint to upload and parse a new TypeSpec definition dynamically
+app.post('/api/typespec', async (req, res) => {
+  const { typespec } = req.body;
+  if (!typespec) {
+    return res.status(400).json({ error: 'TypeSpec content is required' });
+  }
+
+  try {
+    const openapiJson = await compileTypeSpecToOpenAPI(typespec);
+    parsedSwagger = parseSwagger(openapiJson);
+    console.log('Successfully re-parsed tools from new TypeSpec definition');
+    
+    res.json({
+      success: true,
+      apiName: parsedSwagger.apiMetadata[Object.keys(parsedSwagger.apiMetadata)[0]]?.baseUrl || 'New TypeSpec API',
+      endpoints: parsedSwagger.tools[0].functionDeclarations
+    });
+  } catch (error) {
+    console.error('Error parsing TypeSpec:', error);
+    res.status(500).json({ error: error.message || 'Failed to process TypeSpec' });
   }
 });
 
