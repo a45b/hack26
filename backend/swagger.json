@@ -1,0 +1,162 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DummyJSON Products API",
+    "description": "API for managing and retrieving products from DummyJSON sandbox",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://dummyjson.com",
+      "description": "Production Sandbox Server"
+    }
+  ],
+  "paths": {
+    "/products": {
+      "get": {
+        "summary": "Get all products",
+        "description": "Retrieve a list of products with optional pagination support.",
+        "operationId": "getProducts",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of items to return (limit)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 30
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "description": "Number of items to skip (offset)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful retrieval of products list"
+          }
+        }
+      }
+    },
+    "/products/search": {
+      "get": {
+        "summary": "Search products",
+        "description": "Search for products based on a query string.",
+        "operationId": "searchProducts",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Query term to search for products",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful search results"
+          }
+        }
+      }
+    },
+    "/products/category/{category}": {
+      "get": {
+        "summary": "Get products by category",
+        "description": "Retrieve products that belong to a specific category.",
+        "operationId": "getProductsByCategory",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "path",
+            "description": "The category name (e.g., smart-home, smartphones, laptops)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful retrieval of products by category"
+          }
+        }
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "summary": "Get a single product",
+        "description": "Retrieve details of a single product by its unique numeric ID.",
+        "operationId": "getProductById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The unique product ID",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful product retrieval"
+          }
+        }
+      }
+    },
+    "/products/add": {
+      "post": {
+        "summary": "Add a new product",
+        "description": "Create a new product record. Note: DummyJSON will mock the creation and return the created object with a new ID (but not persist it).",
+        "operationId": "addProduct",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "The name/title of the product"
+                  },
+                  "price": {
+                    "type": "number",
+                    "description": "The price of the product"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "A brief description of the product"
+                  },
+                  "category": {
+                    "type": "string",
+                    "description": "The category of the product"
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successfully created product"
+          }
+        }
+      }
+    }
+  }
+}
