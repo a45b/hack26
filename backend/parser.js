@@ -116,6 +116,23 @@ export function parseSwagger(swaggerInput) {
   };
 }
 
+export function mergeParsedSwaggers(parsedArray) {
+  const functionDeclarations = [];
+  const apiMetadata = {};
+  
+  for (const parsed of parsedArray) {
+    if (parsed.tools && parsed.tools[0] && parsed.tools[0].functionDeclarations) {
+      functionDeclarations.push(...parsed.tools[0].functionDeclarations);
+    }
+    Object.assign(apiMetadata, parsed.apiMetadata);
+  }
+  
+  return {
+    tools: [{ functionDeclarations }],
+    apiMetadata
+  };
+}
+
 // Simple test helper if run directly
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const swaggerFilePath = path.join(__dirname, 'swagger.json');

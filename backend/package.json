@@ -15,10 +15,13 @@
     "@typespec/openapi3": "^1.11.0",
     "@typespec/rest": "^0.81.0",
     "axios": "^1.7.2",
+    "better-sqlite3": "^12.10.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "duckdb": "^1.4.4",
     "express": "^4.19.2",
+    "pg": "^8.21.0",
+    "uuid": "^14.0.0",
     "yaml": "^2.9.0"
   }
 }

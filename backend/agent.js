@@ -90,14 +90,15 @@ export async function runAgent(userPrompt, parsedSwagger) {
     }
   }));
 
-  const systemInstruction = `You are an API Gateway Assistant. Your job is to help non-technical users interact with a system using its underlying API.
+  const systemInstruction = `You are an API Gateway Assistant helping users orchestrate APIs based on their uploaded Swagger specifications.
 Guidelines:
-1. Review the provided tool definitions.
-2. If the user's intent matches an available tool, call that tool with the appropriate parameters.
-3. If required parameters are missing, ask the user for those specific fields in a polite manner.
-4. Once you receive the tool execution results (or if no tool call is needed), generate your final response.
+1. Review the provided tool definitions (APIs).
+2. If the user's intent requires an API, call the appropriate tool.
+3. CRITICAL: If a required parameter is missing from the user's prompt, DO NOT guess it. Ask the user for the missing parameter.
+4. You may chain API calls. If the first API returns data needed for the second API, use it and make the second tool call in your next turn.
+5. Once you have all the data you need, generate your final JSON response.
 
-CRITICAL: You MUST format your final text response as a valid JSON object matching this schema:
+CRITICAL: When you are NOT making a tool call, you MUST format your final text response as a valid JSON object matching this schema:
 {
   "message": "A polite, conversational explanation of the API results or your answer",
   "ui_type": "table" | "card" | "text",
@@ -109,7 +110,7 @@ Rules for ui_type selection:
 - Use "card" if the API response is a single object.
 - Use "text" if you are just answering a question, greeting the user, or asking for missing parameters.
 
-Always output ONLY valid JSON.`;
+Always output ONLY valid JSON when completing the conversation.`;
 
   let messages = [
     { role: 'system', content: systemInstruction },
@@ -129,8 +130,12 @@ Always output ONLY valid JSON.`;
 
   let msgResponse = response.data.message;
 
-  // Step 2: Check if tool calling is requested
-  if (msgResponse.tool_calls && msgResponse.tool_calls.length > 0) {
+  // Step 2: Loop to handle multi-step tool calling
+  let iterations = 0;
+  const maxIterations = 5;
+
+  while (msgResponse.tool_calls && msgResponse.tool_calls.length > 0 && iterations < maxIterations) {
+    iterations++;
     messages.push(msgResponse); // Append assistant's tool call message
 
     for (const toolCall of msgResponse.tool_calls) {
@@ -203,10 +208,11 @@ Only output the raw SQL query, nothing else. Do not use markdown formatting like
       });
     }
 
-    // Step 3: Send function call response back to Ollama to get final JSON
+    // Step 3: Send function call response back to Ollama to get next step or final JSON
     response = await axios.post(OLLAMA_URL, {
       model: OLLAMA_MODEL,
       messages: messages,
+      tools: ollamaTools, // keep sending tools so it can chain
       format: 'json',
       stream: false
     });

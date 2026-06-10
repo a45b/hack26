@@ -1,31 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
 import './App.css';
 
-// Dynamic Data Table Component for lists (Phase 2)
+// Dynamic Data Table Component
 function DataTable({ data }) {
   if (!Array.isArray(data) || data.length === 0) {
     return <div style={{ fontSize: '12px', color: 'var(--outline)', padding: '12px' }}>No records found.</div>;
   }
-
-  // Extract keys dynamically, filtering out objects/arrays and ID
   const sample = data[0];
   const keys = Object.keys(sample).filter(key => typeof sample[key] !== 'object' && key !== 'id');
-
-  const formatHeader = (key) => {
-    return key
-      .replace(/([A-Z])/g, ' $1')
-      .replace(/^./, str => str.toUpperCase());
-  };
+  const formatHeader = (key) => key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
 
   return (
     <div className="data-table-container">
       <table className="data-table">
         <thead>
-          <tr>
-            {keys.map((key) => (
-              <th key={key}>{formatHeader(key)}</th>
-            ))}
-          </tr>
+          <tr>{keys.map((key) => <th key={key}>{formatHeader(key)}</th>)}</tr>
         </thead>
         <tbody>
           {data.map((row, idx) => (
@@ -34,9 +23,7 @@ function DataTable({ data }) {
                 const val = row[key];
                 return (
                   <td key={key}>
-                    {typeof val === 'number' && key.toLowerCase().includes('price') 
-                      ? `$${val.toFixed(2)}` 
-                      : String(val)}
+                    {typeof val === 'number' && key.toLowerCase().includes('price') ? `$${val.toFixed(2)}` : String(val)}
                   </td>
                 );
               })}
@@ -48,10 +35,9 @@ function DataTable({ data }) {
   );
 }
 
-// Dynamic Data Card Component for single items (Phase 2)
+// Dynamic Data Card Component
 function DataCard({ data }) {
   if (!data || typeof data !== 'object') return null;
-
   const isProduct = 'title' in data;
   
   if (isProduct) {
@@ -95,7 +81,6 @@ function DataCard({ data }) {
     );
   }
 
-  // Fallback generic card
   const fields = Object.entries(data).filter(([k, v]) => typeof v !== 'object' && k !== 'id');
   return (
     <div className="data-card">
@@ -118,33 +103,104 @@ function DataCard({ data }) {
 
 function App() {
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('gemini_api_key') || '');
+  const [projects, setProjects] = useState([]);
+  const [activeProject, setActiveProject] = useState(null);
+  const [specs, setSpecs] = useState([]);
+  
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [spec, setSpec] = useState({ apiName: 'DummyJSON API', endpoints: [] });
   const [errorMsg, setErrorMsg] = useState('');
+  
+  const [newProjectName, setNewProjectName] = useState('');
+  const [showSettings, setShowSettings] = useState(false);
+  const [uploadSpecContent, setUploadSpecContent] = useState('');
+  const [uploadSpecName, setUploadSpecName] = useState('');
+  
   const chatEndRef = useRef(null);
 
-  // Load Swagger Spec from backend
   useEffect(() => {
-    fetch('http://localhost:5001/api/spec')
-      .then(res => {
-        if (!res.ok) throw new Error('Failed to fetch API specs');
-        return res.json();
-      })
-      .then(data => {
-        setSpec(data);
-      })
-      .catch(err => {
-        console.error('Error fetching spec:', err);
-        setErrorMsg('Could not connect to backend server. Make sure the backend is running on port 5001.');
-      });
+    fetchProjects();
   }, []);
 
-  // Scroll to bottom on new messages
+  useEffect(() => {
+    if (activeProject) {
+      fetchSpecs(activeProject.id);
+      setMessages([]);
+    }
+  }, [activeProject]);
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  const fetchProjects = async () => {
+    try {
+      const res = await fetch('http://localhost:5001/api/projects');
+      const data = await res.json();
+      setProjects(data);
+      if (data.length > 0 && !activeProject) {
+        setActiveProject(data[0]);
+      }
+    } catch (err) {
+      console.error('Error fetching projects:', err);
+    }
+  };
+
+  const fetchSpecs = async (projectId) => {
+    try {
+      const res = await fetch(`http://localhost:5001/api/projects/${projectId}/swagger`);
+      const data = await res.json();
+      setSpecs(data);
+    } catch (err) {
+      console.error('Error fetching specs:', err);
+    }
+  };
+
+  const handleCreateProject = async () => {
+    if (!newProjectName.trim()) return;
+    try {
+      const res = await fetch('http://localhost:5001/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newProjectName, description: '' })
+      });
+      const data = await res.json();
+      setProjects([data, ...projects]);
+      setActiveProject(data);
+      setNewProjectName('');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleUploadSpec = async () => {
+    if (!uploadSpecContent || !uploadSpecName || !activeProject) return;
+    try {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(uploadSpecContent);
+      } catch (e) {
+        alert("Invalid JSON format");
+        return;
+      }
+      const res = await fetch(`http://localhost:5001/api/projects/${activeProject.id}/swagger`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: uploadSpecName, spec_content: parsed })
+      });
+      if (res.ok) {
+        setUploadSpecName('');
+        setUploadSpecContent('');
+        fetchSpecs(activeProject.id);
+      } else {
+        const err = await res.json();
+        alert(err.error);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const saveApiKey = (key) => {
     setApiKey(key);
@@ -154,28 +210,18 @@ function App() {
   const handleSend = async (textToSend) => {
     const promptText = textToSend || input;
     if (!promptText.trim()) return;
-
     if (!textToSend) setInput('');
     setErrorMsg('');
 
-    // 1. Add User Message
-    const userMsg = {
-      id: Date.now().toString(),
-      sender: 'user',
-      text: promptText,
-      timestamp: new Date().toLocaleTimeString()
-    };
+    const userMsg = { id: Date.now().toString(), sender: 'user', text: promptText, timestamp: new Date().toLocaleTimeString() };
     setMessages(prev => [...prev, userMsg]);
     setLoading(true);
 
     try {
       const response = await fetch('http://localhost:5001/api/chat', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-gemini-key': apiKey
-        },
-        body: JSON.stringify({ prompt: promptText })
+        headers: { 'Content-Type': 'application/json', 'x-gemini-key': apiKey },
+        body: JSON.stringify({ prompt: promptText, projectId: activeProject?.id })
       });
 
       if (!response.ok) {
@@ -185,21 +231,14 @@ function App() {
 
       const result = await response.json();
 
-      // 2. Add Tool/API Execution Message if tools were called
       if (result.toolCalls && result.toolCalls.length > 0) {
         result.toolCalls.forEach((call, index) => {
           const toolMsg = {
             id: `tool-${Date.now()}-${index}`,
             sender: 'tool',
             toolCall: {
-              name: call.name,
-              method: call.method,
-              url: call.url,
-              status: call.status,
-              durationMs: call.durationMs,
-              args: call.args,
-              success: call.success,
-              data: call.data || call.error
+              name: call.name, method: call.method, url: call.url, status: call.status,
+              durationMs: call.durationMs, args: call.args, success: call.success, data: call.data || call.error
             },
             timestamp: new Date().toLocaleTimeString()
           };
@@ -207,19 +246,13 @@ function App() {
         });
       }
 
-      // 3. Add AI conversational response message (Phase 2)
       const aiMsg = {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        text: result.message,
-        ui_type: result.ui_type || 'text',
-        ui_data: result.ui_data || null,
+        id: `ai-${Date.now()}`, sender: 'ai', text: result.message,
+        ui_type: result.ui_type || 'text', ui_data: result.ui_data || null,
         timestamp: new Date().toLocaleTimeString()
       };
       setMessages(prev => [...prev, aiMsg]);
-
     } catch (err) {
-      console.error('API Error:', err);
       setErrorMsg(err.message || 'Failed to contact the agent.');
     } finally {
       setLoading(false);
@@ -227,72 +260,61 @@ function App() {
   };
 
   const handleKeyPress = (e) => {
-    if (e.key === 'Enter') {
-      handleSend();
-    }
+    if (e.key === 'Enter') handleSend();
   };
-
-  const suggestionChips = [
-    { label: 'List 5 products', query: 'Show me 5 products' },
-    { label: 'Search for iPhone', query: 'Find any iPhones' },
-    { label: 'Smart Home category', query: 'Show me products in smart-home category' },
-    { label: 'Add a Laptop', query: 'Create a new product with title "Quantum Book", price 1200, category "laptops", and description "Superfast quantum-computing laptop"' }
-  ];
 
   return (
     <div className="app-container">
-      {/* Sidebar: Fixed left panel showing active Swagger specs */}
-      <aside className="sidebar">
+      {/* Project Sidebar */}
+      <aside className="sidebar" style={{ width: '250px' }}>
         <div className="sidebar-header">
-          <div className="sidebar-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-              <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-              <line x1="12" y1="22.08" x2="12" y2="12" />
-            </svg>
-            API Gateway Spec
-          </div>
+          <div className="sidebar-title">Workspaces</div>
         </div>
-        <div className="sidebar-content">
-          <div className="sidebar-section-title">Target: DummyJSON API</div>
-          {spec.endpoints.length === 0 ? (
-            <div style={{ padding: '0 8px', fontSize: '12px', color: 'var(--outline)' }}>
-              Loading specs...
-            </div>
+        <div className="sidebar-content" style={{ padding: '10px' }}>
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+            <input 
+              style={{ flex: 1, padding: '6px', fontSize: '12px', background: 'var(--surface-container-high)', border: '1px solid var(--outline-variant)', color: '#fff' }} 
+              placeholder="New Project..." 
+              value={newProjectName} 
+              onChange={e => setNewProjectName(e.target.value)} 
+            />
+            <button onClick={handleCreateProject} style={{ padding: '6px 12px', background: 'var(--primary)', color: '#000', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>+</button>
+          </div>
+          {projects.length === 0 ? (
+            <div style={{ color: 'var(--outline)', fontSize: '12px' }}>No projects found.</div>
           ) : (
-            spec.endpoints.map((ep, i) => {
-              // Extract method and route from endpoint object
-              const isPost = ep.name === 'addProduct';
-              const path = isPost ? '/products/add' : 
-                           ep.name === 'getProducts' ? '/products' :
-                           ep.name === 'searchProducts' ? '/products/search' :
-                           ep.name === 'getProductsByCategory' ? '/products/category/{category}' :
-                           '/products/{id}';
-              
-              return (
-                <div key={i} className="endpoint-item">
-                  <div className="endpoint-header">
-                    <span className={`method-badge ${isPost ? 'post' : 'get'}`}>
-                      {isPost ? 'post' : 'get'}
-                    </span>
-                    <span className="endpoint-path">{path}</span>
-                  </div>
-                  <div className="endpoint-desc">{ep.description}</div>
-                </div>
-              );
-            })
+            projects.map(p => (
+              <div 
+                key={p.id} 
+                onClick={() => setActiveProject(p)}
+                style={{
+                  padding: '10px', marginBottom: '8px', cursor: 'pointer', borderRadius: '4px',
+                  background: activeProject?.id === p.id ? 'var(--primary-container)' : 'var(--surface-container)',
+                  color: activeProject?.id === p.id ? 'var(--on-primary-container)' : 'var(--on-surface)'
+                }}
+              >
+                {p.name}
+              </div>
+            ))
           )}
         </div>
       </aside>
 
-      {/* Main chat workspace */}
+      {/* Main workspace */}
       <main className="main-workspace">
         <header className="workspace-header">
-          <div className="workspace-title">CRM AI Gateway Chat</div>
+          <div className="workspace-title">
+            {activeProject ? `Project: ${activeProject.name}` : 'CRM AI Gateway'}
+          </div>
           <div className="settings-panel">
-            <span style={{ fontSize: '11px', fontFamily: 'JetBrains Mono', color: 'var(--on-surface-variant)' }}>
-              GEMINI_API_KEY:
-            </span>
+            {activeProject && (
+              <button 
+                onClick={() => setShowSettings(!showSettings)} 
+                style={{ marginRight: '16px', background: 'transparent', border: '1px solid var(--outline)', color: 'var(--primary)', cursor: 'pointer', padding: '6px 12px' }}
+              >
+                {showSettings ? 'Chat' : 'Settings / API Specs'}
+              </button>
+            )}
             <input
               type="password"
               placeholder="Paste Gemini API Key..."
@@ -303,153 +325,122 @@ function App() {
           </div>
         </header>
 
-        {/* Chat message display stream */}
-        <div className="chat-area">
-          {errorMsg && (
-            <div style={{
-              backgroundColor: 'rgba(255, 180, 171, 0.1)',
-              border: '1px solid var(--error)',
-              color: 'var(--error)',
-              borderRadius: 'var(--radius-sm)',
-              padding: '12px',
-              fontSize: '13px',
-              fontFamily: 'JetBrains Mono',
-              marginBottom: '16px'
-            }}>
-              ERROR: {errorMsg}
+        {showSettings && activeProject ? (
+          <div style={{ padding: '20px', color: '#fff', overflowY: 'auto' }}>
+            <h2>API Specifications for {activeProject.name}</h2>
+            
+            <div style={{ background: 'var(--surface-container)', padding: '20px', borderRadius: '8px', marginTop: '20px' }}>
+              <h3>Upload Swagger (JSON)</h3>
+              <input 
+                type="text" 
+                placeholder="Spec Name (e.g. Orders API)" 
+                value={uploadSpecName} 
+                onChange={e => setUploadSpecName(e.target.value)} 
+                style={{ width: '100%', padding: '10px', marginBottom: '10px', background: 'var(--surface)', color: '#fff', border: '1px solid var(--outline)' }}
+              />
+              <textarea 
+                placeholder="Paste Swagger JSON here..." 
+                value={uploadSpecContent} 
+                onChange={e => setUploadSpecContent(e.target.value)} 
+                style={{ width: '100%', height: '200px', padding: '10px', marginBottom: '10px', background: 'var(--surface)', color: '#fff', border: '1px solid var(--outline)', fontFamily: 'monospace' }}
+              />
+              <button onClick={handleUploadSpec} style={{ padding: '10px 20px', background: 'var(--primary)', color: '#000', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>
+                Save Spec
+              </button>
             </div>
-          )}
 
-          {messages.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-state-title">Natural Language API Client</div>
-              <p className="empty-state-subtitle">
-                Ask a natural query below. The AI will translate it into the appropriate Swagger API call, run it, and present the raw payload.
-              </p>
-              
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', width: '100%', maxWidth: '600px', marginTop: '16px' }}>
-                {suggestionChips.map((chip, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleSend(chip.query)}
-                    className="log-card"
-                    style={{
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      fontSize: '12px',
-                      padding: '10px 14px',
-                      backgroundColor: 'var(--surface-container-low)',
-                      border: '1px solid var(--outline-variant)'
-                    }}
-                  >
-                    <span style={{ fontFamily: 'JetBrains Mono', color: 'var(--primary)', fontWeight: '600', marginBottom: '4px', display: 'block' }}>
-                      {chip.label}
-                    </span>
-                    <span style={{ color: 'var(--on-surface-variant)' }}>"{chip.query}"</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            messages.map((msg) => {
-              if (msg.sender === 'tool') {
-                const call = msg.toolCall;
-                return (
-                  <div key={msg.id} className="log-card tool">
-                    <div className="card-header">
-                      <span className="sender-tag tool">API CALL EXECUTION</span>
-                      <span className="timestamp">{msg.timestamp}</span>
+            <div style={{ marginTop: '30px' }}>
+              <h3>Uploaded Specs</h3>
+              {specs.length === 0 ? <p>No specs uploaded yet.</p> : (
+                <div style={{ display: 'grid', gap: '10px' }}>
+                  {specs.map(s => (
+                    <div key={s.id} style={{ background: 'var(--surface-container)', padding: '15px', borderRadius: '4px' }}>
+                      <strong>{s.name}</strong>
+                      <div style={{ fontSize: '12px', color: 'var(--outline)', marginTop: '4px' }}>Loaded {Object.keys(s.spec_content.paths || {}).length} endpoints</div>
                     </div>
-                    
-                    {/* Console / Terminal view */}
-                    <div className="terminal">
-                      <div className="terminal-header">
-                        <span className={`terminal-indicator ${call.method.toLowerCase()}`} />
-                        <span>HTTP {call.method} REQUEST</span>
-                      </div>
-                      <div className="terminal-line">
-                        <strong style={{ color: 'var(--primary)' }}>URI:</strong> {call.url}
-                      </div>
-                      <div className="terminal-line">
-                        <strong style={{ color: 'var(--primary)' }}>ARGS:</strong> {JSON.stringify(call.args)}
-                      </div>
-                      <div className="terminal-line">
-                        <strong style={{ color: 'var(--primary)' }}>STATUS:</strong>{' '}
-                        <span className={call.success ? 'terminal-success' : 'terminal-error'}>
-                          {call.status} ({call.durationMs}ms)
-                        </span>
-                      </div>
-                    </div>
-
-                    <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--on-surface-variant)', fontWeight: '600', fontFamily: 'JetBrains Mono' }}>
-                      RAW JSON RESPONSE PAYLOAD:
-                    </div>
-                    <pre className="code-pre">
-                      {JSON.stringify(call.data, null, 2)}
-                    </pre>
-                  </div>
-                );
-              }
-
-              const isUser = msg.sender === 'user';
-              return (
-                <div key={msg.id} className={`log-card ${isUser ? 'user' : 'ai'}`}>
-                  <div className="card-header">
-                    <span className={`sender-tag ${isUser ? 'user' : 'ai'}`}>
-                      {isUser ? 'USER PROMPT' : 'AI RESPONSE'}
-                    </span>
-                    <span className="timestamp">{msg.timestamp}</span>
-                  </div>
-                  <div className="card-content">
-                    {msg.text}
-                    
-                    {/* Render Adaptive Components (Phase 2) */}
-                    {!isUser && msg.ui_type === 'table' && msg.ui_data && (
-                      <DataTable data={msg.ui_data} />
-                    )}
-                    {!isUser && msg.ui_type === 'card' && msg.ui_data && (
-                      <DataCard data={msg.ui_data} />
-                    )}
-                  </div>
+                  ))}
                 </div>
-              );
-            })
-          )}
-
-          {loading && (
-            <div className="thinking-container">
-              <span>Agent is thinking</span>
-              <div className="dot-pulse">
-                <div />
-                <div />
-                <div />
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="chat-area" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <div style={{ flex: 1, overflowY: 'auto', paddingBottom: '20px' }}>
+              {errorMsg && (
+                <div style={{ backgroundColor: 'rgba(255, 180, 171, 0.1)', border: '1px solid var(--error)', color: 'var(--error)', borderRadius: '4px', padding: '12px', fontSize: '13px', marginBottom: '16px' }}>
+                  ERROR: {errorMsg}
+                </div>
+              )}
+              {messages.length === 0 ? (
+                <div className="empty-state" style={{ marginTop: '50px' }}>
+                  <div className="empty-state-title">Agent Ready</div>
+                  <p className="empty-state-subtitle">
+                    {specs.length > 0 ? `I'm ready! I have access to ${specs.length} API specifications.` : "Please upload an API specification in the Settings tab first."}
+                  </p>
+                </div>
+              ) : (
+                messages.map((msg) => {
+                  if (msg.sender === 'tool') {
+                    const call = msg.toolCall;
+                    return (
+                      <div key={msg.id} className="log-card tool">
+                        <div className="card-header">
+                          <span className="sender-tag tool">API CALL EXECUTION</span>
+                          <span className="timestamp">{msg.timestamp}</span>
+                        </div>
+                        <div className="terminal">
+                          <div className="terminal-header">
+                            <span className={`terminal-indicator ${call.method.toLowerCase()}`} />
+                            <span>HTTP {call.method} REQUEST</span>
+                          </div>
+                          <div className="terminal-line"><strong style={{ color: 'var(--primary)' }}>URI:</strong> {call.url}</div>
+                          <div className="terminal-line"><strong style={{ color: 'var(--primary)' }}>ARGS:</strong> {JSON.stringify(call.args)}</div>
+                          <div className="terminal-line">
+                            <strong style={{ color: 'var(--primary)' }}>STATUS:</strong>{' '}
+                            <span className={call.success ? 'terminal-success' : 'terminal-error'}>{call.status} ({call.durationMs}ms)</span>
+                          </div>
+                        </div>
+                        <pre className="code-pre">{JSON.stringify(call.data, null, 2)}</pre>
+                      </div>
+                    );
+                  }
+                  const isUser = msg.sender === 'user';
+                  return (
+                    <div key={msg.id} className={`log-card ${isUser ? 'user' : 'ai'}`}>
+                      <div className="card-header">
+                        <span className={`sender-tag ${isUser ? 'user' : 'ai'}`}>{isUser ? 'USER PROMPT' : 'AI RESPONSE'}</span>
+                        <span className="timestamp">{msg.timestamp}</span>
+                      </div>
+                      <div className="card-content">
+                        {msg.text}
+                        {!isUser && msg.ui_type === 'table' && msg.ui_data && <DataTable data={msg.ui_data} />}
+                        {!isUser && msg.ui_type === 'card' && msg.ui_data && <DataCard data={msg.ui_data} />}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              {loading && <div className="thinking-container"><span>Agent is thinking...</span></div>}
+              <div ref={chatEndRef} />
+            </div>
+            <div className="input-panel" style={{ position: 'sticky', bottom: 0, padding: '16px 0', background: 'var(--surface)' }}>
+              <div className="input-container">
+                <input
+                  type="text"
+                  className="chat-input"
+                  placeholder="Ask a question..."
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyPress}
+                  disabled={loading || (!activeProject && projects.length > 0)}
+                />
+                <button className="send-button" onClick={() => handleSend()} disabled={loading || !input.trim()}>
+                  Execute
+                </button>
               </div>
             </div>
-          )}
-          <div ref={chatEndRef} />
-        </div>
-
-        {/* Input panel */}
-        <div className="input-panel">
-          <div className="input-container">
-            <input
-              type="text"
-              className="chat-input"
-              placeholder={apiKey ? "Ask something (e.g. 'Show me 5 phones')" : "⚠️ Please enter your Gemini API Key in the top header first!"}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyPress}
-              disabled={loading || !apiKey}
-            />
-            <button
-              className="send-button"
-              onClick={() => handleSend()}
-              disabled={loading || !input.trim() || !apiKey}
-            >
-              Execute
-            </button>
           </div>
-        </div>
+        )}
       </main>
     </div>
   );

@@ -3,9 +3,11 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { parseSwagger } from './parser.js';
+import { parseSwagger, mergeParsedSwaggers } from './parser.js';
 import { runAgent } from './agent.js';
 import { compileTypeSpecToOpenAPI } from './typespecHelper.js';
+import { initDb, query } from './db.js';
+import { v4 as uuidv4 } from 'uuid';
 
 dotenv.config();
 
@@ -18,33 +20,73 @@ const PORT = process.env.PORT || 5001;
 app.use(cors());
 app.use(express.json());
 
-// Parse the Swagger spec once at startup
-const swaggerFilePath = path.join(__dirname, 'swagger.json');
-let parsedSwagger = null;
+// Initialize Database
+initDb().then(() => {
+  console.log('Database initialized successfully');
+}).catch(err => {
+  console.error('Failed to initialize database:', err);
+});
 
+// Parse the default Swagger spec once at startup for legacy compatibility if no project provided
+const swaggerFilePath = path.join(__dirname, 'swagger.json');
+let legacyParsedSwagger = null;
 try {
-  parsedSwagger = parseSwagger(swaggerFilePath);
-  console.log('Successfully loaded and parsed swagger.json');
+  legacyParsedSwagger = parseSwagger(swaggerFilePath);
 } catch (error) {
-  console.error('Error parsing swagger.json:', error);
-  process.exit(1);
+  console.warn('Could not load default swagger.json, relying on DB projects instead.');
 }
 
-// Endpoint to fetch available endpoints/schemas
-app.get('/api/spec', (req, res) => {
+// --- PROJECT ENDPOINTS ---
+
+app.get('/api/projects', async (req, res) => {
   try {
-    res.json({
-      apiName: parsedSwagger.apiMetadata[Object.keys(parsedSwagger.apiMetadata)[0]]?.baseUrl || 'External API',
-      endpoints: parsedSwagger.tools[0].functionDeclarations
-    });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to retrieve API specifications' });
+    const projects = await query('SELECT * FROM projects ORDER BY created_at DESC');
+    res.json(projects);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
-// Endpoint to run the natural language chat query
+app.post('/api/projects', async (req, res) => {
+  const { name, description } = req.body;
+  if (!name) return res.status(400).json({ error: 'Name is required' });
+  const id = uuidv4();
+  try {
+    await query('INSERT INTO projects (id, name, description) VALUES ($1, $2, $3)', [id, name, description || '']);
+    res.json({ id, name, description });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/projects/:id/swagger', async (req, res) => {
+  const { id } = req.params;
+  try {
+    const specs = await query('SELECT id, name, spec_content, created_at FROM swagger_specs WHERE project_id = $1', [id]);
+    res.json(specs.map(s => ({...s, spec_content: JSON.parse(s.spec_content)})));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/projects/:id/swagger', async (req, res) => {
+  const { id } = req.params;
+  const { name, spec_content } = req.body;
+  if (!name || !spec_content) return res.status(400).json({ error: 'Name and spec_content are required' });
+  const specId = uuidv4();
+  try {
+    const contentStr = typeof spec_content === 'string' ? spec_content : JSON.stringify(spec_content);
+    await query('INSERT INTO swagger_specs (id, project_id, name, spec_content) VALUES ($1, $2, $3, $4)', [specId, id, name, contentStr]);
+    res.json({ id: specId, project_id: id, name });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- CHAT ENDPOINT ---
+
 app.post('/api/chat', async (req, res) => {
-  const { prompt } = req.body;
+  const { prompt, projectId } = req.body;
   const apiKeyHeader = req.headers['x-gemini-key'];
 
   if (!prompt) {
@@ -52,7 +94,22 @@ app.post('/api/chat', async (req, res) => {
   }
 
   try {
-    const response = await runAgent(prompt, parsedSwagger, apiKeyHeader || null);
+    let activeSwagger = legacyParsedSwagger;
+
+    // Load project-specific swaggers
+    if (projectId) {
+      const dbSpecs = await query('SELECT spec_content FROM swagger_specs WHERE project_id = $1', [projectId]);
+      if (dbSpecs.length > 0) {
+        const parsedArray = dbSpecs.map(row => parseSwagger(JSON.parse(row.spec_content)));
+        activeSwagger = mergeParsedSwaggers(parsedArray);
+      }
+    }
+
+    if (!activeSwagger) {
+      return res.status(400).json({ error: 'No Swagger specs found for this project and no default provided.' });
+    }
+
+    const response = await runAgent(prompt, activeSwagger, apiKeyHeader || null);
     res.json(response);
   } catch (error) {
     console.error('Agent execution error:', error);
@@ -62,22 +119,32 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// Endpoint to upload and parse a new TypeSpec definition dynamically
+// --- TYPESPEC ENDPOINT ---
+
 app.post('/api/typespec', async (req, res) => {
-  const { typespec } = req.body;
+  const { typespec, projectId, name } = req.body;
   if (!typespec) {
     return res.status(400).json({ error: 'TypeSpec content is required' });
   }
 
   try {
     const openapiJson = await compileTypeSpecToOpenAPI(typespec);
-    parsedSwagger = parseSwagger(openapiJson);
-    console.log('Successfully re-parsed tools from new TypeSpec definition');
+    
+    // If projectId provided, save it automatically
+    if (projectId) {
+      const specId = uuidv4();
+      const specName = name || `TypeSpec-${Date.now()}`;
+      await query('INSERT INTO swagger_specs (id, project_id, name, spec_content) VALUES ($1, $2, $3, $4)', [specId, projectId, specName, JSON.stringify(openapiJson)]);
+    }
+
+    // Just parsing to verify it works
+    const parsedSwagger = parseSwagger(openapiJson);
     
     res.json({
       success: true,
       apiName: parsedSwagger.apiMetadata[Object.keys(parsedSwagger.apiMetadata)[0]]?.baseUrl || 'New TypeSpec API',
-      endpoints: parsedSwagger.tools[0].functionDeclarations
+      endpoints: parsedSwagger.tools[0].functionDeclarations,
+      openapi: openapiJson // Return raw OpenAPI for UI to use
     });
   } catch (error) {
     console.error('Error parsing TypeSpec:', error);
