@@ -86,8 +86,9 @@ app.post('/api/projects/:id/swagger', async (req, res) => {
 // --- CHAT ENDPOINT ---
 
 app.post('/api/chat', async (req, res) => {
-  const { prompt, projectId } = req.body;
+  const { prompt, projectId, provider } = req.body;
   const apiKeyHeader = req.headers['x-gemini-key'];
+  const providerHeader = req.headers['x-llm-provider'];
 
   if (!prompt) {
     return res.status(400).json({ error: 'Prompt is required' });
@@ -109,7 +110,12 @@ app.post('/api/chat', async (req, res) => {
       return res.status(400).json({ error: 'No Swagger specs found for this project and no default provided.' });
     }
 
-    const response = await runAgent(prompt, activeSwagger, apiKeyHeader || null);
+    const response = await runAgent(
+      prompt,
+      activeSwagger,
+      apiKeyHeader || null,
+      provider || providerHeader || null
+    );
     res.json(response);
   } catch (error) {
     console.error('Agent execution error:', error);

@@ -18,7 +18,14 @@ export function parseSwagger(swaggerInput) {
   const apiMetadata = {}; // Maps functionName -> request formatting details
 
   const paths = spec.paths || {};
-  const baseUrl = spec.servers?.[0]?.url || 'https://dummyjson.com';
+  let baseUrl = 'https://dummyjson.com';
+  if (spec.servers?.[0]?.url) {
+    baseUrl = spec.servers[0].url;
+  } else if (spec.host) {
+    const scheme = spec.schemes?.[0] || 'https';
+    const basePath = spec.basePath || '';
+    baseUrl = `${scheme}://${spec.host}${basePath}`;
+  }
 
   for (const [route, methods] of Object.entries(paths)) {
     for (const [method, operation] of Object.entries(methods)) {

@@ -44,7 +44,7 @@ export async function query(text, params = []) {
     return res.rows;
   } else {
     // Replace $1, $2 with ? for SQLite
-    const sqliteText = text.replace(/\\$\\d+/g, '?');
+    const sqliteText = text.replace(/\$\d+/g, '?');
     const stmt = sqliteDb.prepare(sqliteText);
     
     if (text.trim().toUpperCase().startsWith('SELECT')) {

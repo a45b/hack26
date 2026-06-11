@@ -103,6 +103,7 @@ function DataCard({ data }) {
 
 function App() {
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('gemini_api_key') || '');
+  const [provider, setProvider] = useState(() => localStorage.getItem('llm_provider') || 'ollama');
   const [projects, setProjects] = useState([]);
   const [activeProject, setActiveProject] = useState(null);
   const [specs, setSpecs] = useState([]);
@@ -137,23 +138,35 @@ function App() {
   const fetchProjects = async () => {
     try {
       const res = await fetch('http://localhost:5001/api/projects');
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || 'Failed to fetch projects');
+      }
       const data = await res.json();
-      setProjects(data);
-      if (data.length > 0 && !activeProject) {
+      setProjects(Array.isArray(data) ? data : []);
+      if (Array.isArray(data) && data.length > 0 && !activeProject) {
         setActiveProject(data[0]);
       }
     } catch (err) {
       console.error('Error fetching projects:', err);
+      setErrorMsg(err.message);
     }
   };
 
   const fetchSpecs = async (projectId) => {
+    if (!projectId) return;
     try {
       const res = await fetch(`http://localhost:5001/api/projects/${projectId}/swagger`);
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || 'Failed to fetch specs');
+      }
       const data = await res.json();
-      setSpecs(data);
+      setSpecs(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Error fetching specs:', err);
+      setErrorMsg(err.message);
+      setSpecs([]);
     }
   };
 
@@ -165,12 +178,17 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newProjectName, description: '' })
       });
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || 'Failed to create project');
+      }
       const data = await res.json();
-      setProjects([data, ...projects]);
+      setProjects(prev => [data, ...prev]);
       setActiveProject(data);
       setNewProjectName('');
     } catch (err) {
       console.error(err);
+      alert(err.message);
     }
   };
 
@@ -220,8 +238,16 @@ function App() {
     try {
       const response = await fetch('http://localhost:5001/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-gemini-key': apiKey },
-        body: JSON.stringify({ prompt: promptText, projectId: activeProject?.id })
+        headers: { 
+          'Content-Type': 'application/json', 
+          'x-gemini-key': apiKey,
+          'x-llm-provider': provider
+        },
+        body: JSON.stringify({ 
+          prompt: promptText, 
+          projectId: activeProject?.id,
+          provider: provider
+        })
       });
 
       if (!response.ok) {
@@ -315,13 +341,35 @@ function App() {
                 {showSettings ? 'Chat' : 'Settings / API Specs'}
               </button>
             )}
-            <input
-              type="password"
-              placeholder="Paste Gemini API Key..."
-              className="key-input"
-              value={apiKey}
-              onChange={(e) => saveApiKey(e.target.value)}
-            />
+            <select
+              value={provider}
+              onChange={(e) => {
+                const val = e.target.value;
+                setProvider(val);
+                localStorage.setItem('llm_provider', val);
+              }}
+              style={{
+                marginRight: '12px',
+                padding: '6px 12px',
+                background: 'var(--surface-container-high)',
+                border: '1px solid var(--outline-variant)',
+                color: '#fff',
+                cursor: 'pointer',
+                borderRadius: '4px'
+              }}
+            >
+              <option value="ollama">Ollama (Local)</option>
+              <option value="gemini">Gemini (Cloud)</option>
+            </select>
+            {provider === 'gemini' && (
+              <input
+                type="password"
+                placeholder="Paste Gemini API Key..."
+                className="key-input"
+                value={apiKey}
+                onChange={(e) => saveApiKey(e.target.value)}
+              />
+            )}
           </div>
         </header>
 
